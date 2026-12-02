@@ -76,6 +76,74 @@ export async function run({ browser, check, BASE }) {
     await offline.close();
   }
 
+  // --- Une mise en ligne, puis plus de réseau (02/12/2026) ---------------------
+  // Auchan, juste après une mise en ligne : la page de la nouvelle version était
+  // gardée sans son code, et rouverte sans réseau, restait noire. On simule la
+  // nouvelle version en renommant le fichier principal de l'app.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const p = await ctx.newPage();
+    const ready = () => p.waitForSelector('.hub-picker-card, .module-rail, .topbar', { timeout: 10000 }).then(() => true).catch(() => false);
+    const kept = () => p.evaluate(async () => (await (await (await caches.open('zenith-v3')).match('/index.html', { ignoreVary: true }))?.text()) ?? '');
+    await p.goto(BASE);
+    await p.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+    });
+    await p.reload();
+    await ready();
+    const list = await p.evaluate(async () => (await (await fetch('/precache.json', { cache: 'no-store' })).json()).files);
+    await p.waitForFunction(
+      async (files) => {
+        const cache = await caches.open('zenith-v3');
+        return (await Promise.all(files.map((f) => cache.match(f, { ignoreVary: true })))).every(Boolean);
+      },
+      list,
+      { timeout: 15000 },
+    ).catch(() => {});
+    const missing = await p.evaluate(async (files) => {
+      const cache = await caches.open('zenith-v3');
+      return (await Promise.all(files.map(async (f) => ((await cache.match(f, { ignoreVary: true })) ? null : f)))).filter(Boolean);
+    }, list);
+    check('Tout le code de la version est gardé sur l’appareil, morceaux chargés plus tard compris', list.length > 3 && missing.length === 0, missing.join(', '));
+
+    // La nouvelle version : la page nomme un autre fichier principal, servi par le site.
+    const html = await (await ctx.request.get(new URL('/', BASE).href)).text();
+    const main = html.match(/\/assets\/index-[^"']+\.js/)?.[0];
+    const renamed = (tag) => main.replace('/assets/index-', `/assets/index-${tag}-`);
+    let refused = 0;
+    const deploy = async (tag, serveFile) => {
+      await ctx.unrouteAll({ behavior: 'ignoreErrors' });
+      await ctx.route(
+        (url) => url.pathname === '/' || url.pathname === '/index.html',
+        async (route) => route.fulfill({ response: await route.fetch(), body: html.replaceAll(main, renamed(tag)) }),
+      );
+      await ctx.route(
+        (url) => url.pathname === renamed(tag),
+        async (route) => (serveFile ? route.fulfill({ response: await route.fetch({ url: new URL(main, BASE).href }) }) : (refused++, route.abort())),
+      );
+    };
+    // Un fichier de la nouvelle version qui ne vient pas : l'ancienne page reste gardée.
+    await deploy('casse', false);
+    await p.reload();
+    await ready();
+    // Attendre que le service worker ait essayé le fichier refusé, puis qu'il ait fini.
+    for (let i = 0; i < 50 && refused === 0; i++) await new Promise((r) => setTimeout(r, 100));
+    await p.evaluate(() => new Promise((r) => setTimeout(r, 300)));
+    check('Une nouvelle version incomplète ne remplace pas la page gardée', !(await kept()).includes('index-casse-'));
+    // La nouvelle version complète : gardée avec son code, puis ouverte sans réseau.
+    await deploy('neuve', true);
+    await p.reload();
+    await ready();
+    await p.waitForFunction(async () => ((await (await (await caches.open('zenith-v3')).match('/index.html', { ignoreVary: true }))?.text()) ?? '').includes('index-neuve-'), null, { timeout: 15000 }).catch(() => {});
+    check('La nouvelle version est gardée, avec son code', (await kept()).includes('index-neuve-'));
+    await ctx.unrouteAll({ behavior: 'ignoreErrors' });
+    await ctx.setOffline(true);
+    await p.reload({ timeout: 10000 }).catch(() => {});
+    check('Juste après une mise en ligne, sans réseau, Atlas s’ouvre (pas d’écran noir)', await ready());
+    await ctx.setOffline(false);
+    await ctx.close();
+  }
+
   // Écran de choix des modules : chaque carte porte, sous son nom de marque,
   // une description de son domaine (ajoutée le 07/09/2026 — un nom seul
   // comme Objectifs ou Budget ne dit rien à qui ne le connaît pas encore, voir

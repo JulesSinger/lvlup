@@ -542,6 +542,12 @@ une course de l'historique, la reclasser ou l'ajouter au budget demandent le ré
 pour la première fois sans réseau demande qu'elle ait déjà été ouverte avec (le cache du service
 worker et la copie de la liste).
 
+**Après une mise en ligne (02/12/2026).** Retour de Jules à Auchan : écran noir en rouvrant l'app
+sans réseau. Le service worker avait remplacé la page gardée par celle d'une nouvelle version, sans
+le code qui va avec. Désormais le build liste tous ses fichiers (`precache.json`), et une nouvelle
+page ne remplace l'ancienne qu'une fois tous ses fichiers gardés ; sinon l'ancienne reste, entière.
+Il suffit donc d'avoir ouvert Atlas une fois avec du réseau depuis la dernière mise en ligne.
+
 ## 20. Les modèles de liste (28/11/2026)
 
 **La demande de Jules** : « dans les courses, je n'ai pas la possibilité d'avoir des templates tout
