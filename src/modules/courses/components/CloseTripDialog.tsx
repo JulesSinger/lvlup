@@ -4,6 +4,7 @@ import { findStoreByName, storesByUse } from '../lib/catalog';
 import { dayString } from '../lib/day';
 import { centsToInput, formatEuros, parseEurosToCents } from '../lib/money';
 import type { TripPayment } from '../lib/budgetLink';
+import { EMPTY_PAYMENT, PaymentFields, readPayment, type PaymentState } from './PaymentFields';
 import { suggestedTotal } from '../lib/trip';
 import type { ListEntry, Store, Trip } from '../lib/types';
 
@@ -59,14 +60,7 @@ export function CloseTripDialog({ entries, stores, trips, canSendToBudget, accou
   // sert le jour où le relevé bancaire a déjà amené ce paiement.
   const [sendToBudget, setSendToBudget] = useState(true);
   // Les comptes arrivent un instant après l'ouverture : sans choix, le principal (le premier).
-  const [picked, setAccountId] = useState<string | null>(null);
-  const accountId = picked ?? accounts[0]?.id ?? '';
-  // Une partie sur un autre compte : la carte Pluxee ne couvre pas tout le ticket.
-  const [split, setSplit] = useState(false);
-  const [otherPicked, setOtherId] = useState<string | null>(null);
-  const others = accounts.filter((a) => a.id !== accountId);
-  const otherId = otherPicked !== null && others.some((a) => a.id === otherPicked) ? otherPicked : (others[0]?.id ?? '');
-  const [otherAmount, setOtherAmount] = useState('');
+  const [payment, setPayment] = useState<PaymentState>(EMPTY_PAYMENT);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -91,18 +85,10 @@ export function CloseTripDialog({ entries, stores, trips, canSendToBudget, accou
       setError('Choisis la date de la course.');
       return;
     }
-    let payments: TripPayment[] | undefined;
-    if (split && canSendToBudget && sendToBudget && accounts.length > 1) {
-      const part = parseEurosToCents(otherAmount);
-      if (part === null || part <= 0) {
-        setError('Indique ce que tu as payé avec l’autre compte (par exemple 1,00).');
-        return;
-      }
-      if (part >= totalCents) {
-        setError('La partie payée avec l’autre compte doit être plus petite que le total.');
-        return;
-      }
-      payments = [{ ...(accountId ? { accountId } : {}), amountCents: totalCents - part }, { ...(otherId ? { accountId: otherId } : {}), amountCents: part }];
+    const paid = canSendToBudget && sendToBudget ? readPayment(payment, accounts, totalCents) : {};
+    if (paid.error) {
+      setError(paid.error);
+      return;
     }
     const typed = newStore.trim();
     const existing = typed ? findStoreByName(stores, typed) : (stores.find((s) => s.id === storeId) ?? null);
@@ -115,8 +101,8 @@ export function CloseTripDialog({ entries, stores, trips, canSendToBudget, accou
         totalCents,
         note: note.trim(),
         sendToBudget: canSendToBudget && sendToBudget,
-        ...(accounts.length > 1 && accountId ? { accountId } : {}),
-        ...(payments ? { payments } : {}),
+        ...(paid.accountId ? { accountId: paid.accountId } : {}),
+        ...(paid.payments ? { payments: paid.payments } : {}),
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Enregistrement impossible.');
@@ -224,68 +210,8 @@ export function CloseTripDialog({ entries, stores, trips, canSendToBudget, accou
             </label>
           )}
 
-          {canSendToBudget && sendToBudget && accounts.length > 1 && (
-            <div className="field">
-              <label>Payé avec</label>
-              <div className="courses-pay-with" role="group" aria-label="Payé avec">
-                {accounts.map((account) => (
-                  <button
-                    key={account.id || 'principal'}
-                    type="button"
-                    className={`courses-pay-chip${accountId === account.id ? ' on' : ''}`}
-                    aria-pressed={accountId === account.id}
-                    onClick={() => setAccountId(account.id)}
-                  >
-                    <span aria-hidden="true">{account.emoji}</span> {account.name}
-                  </button>
-                ))}
-              </div>
-              {!split ? (
-                <button type="button" className="courses-split-toggle" onClick={() => setSplit(true)}>
-                  ＋ Payer une partie avec un autre compte
-                </button>
-              ) : (
-                <div className="courses-split" role="group" aria-label="Une partie avec un autre compte">
-                  <div className="courses-split-head">
-                    <span>Une partie avec</span>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSplit(false)}>
-                      Retirer
-                    </button>
-                  </div>
-                  <div className="courses-pay-with">
-                    {others.map((account) => (
-                      <button
-                        key={account.id || 'principal'}
-                        type="button"
-                        className={`courses-pay-chip${otherId === account.id ? ' on' : ''}`}
-                        aria-pressed={otherId === account.id}
-                        onClick={() => setOtherId(account.id)}
-                      >
-                        <span aria-hidden="true">{account.emoji}</span> {account.name}
-                      </button>
-                    ))}
-                  </div>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    aria-label="Montant payé avec l’autre compte (€)"
-                    placeholder="Montant (€)"
-                    value={otherAmount}
-                    onChange={(e) => setOtherAmount(e.target.value)}
-                  />
-                  {(() => {
-                    const part = parseEurosToCents(otherAmount);
-                    const main = accounts.find((a) => a.id === accountId);
-                    if (totalCents === null || part === null || part <= 0 || part >= totalCents) return null;
-                    return (
-                      <span className="field-hint">
-                        Le reste, {formatEuros(totalCents - part)}, avec {main?.name ?? 'le compte principal'}.
-                      </span>
-                    );
-                  })()}
-                </div>
-              )}
-            </div>
+          {canSendToBudget && sendToBudget && (
+            <PaymentFields accounts={accounts} totalCents={totalCents} state={payment} onChange={setPayment} />
           )}
 
           {error && <div className="notice error">{error}</div>}

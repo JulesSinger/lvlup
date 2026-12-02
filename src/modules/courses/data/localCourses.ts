@@ -229,6 +229,16 @@ export class LocalCourses implements CoursesStore {
     return trip;
   }
 
+  async updateTripTotal(id: string, totalCents: number): Promise<Trip> {
+    if (!Number.isInteger(totalCents) || totalCents < 0 || totalCents > 10_000_000) throw new Error('Total invalide.');
+    const s = read();
+    const trip = s.trips.find((t) => t.id === id);
+    if (!trip) throw new Error('Cette course n’existe plus.');
+    trip.totalCents = totalCents;
+    write(s);
+    return { ...trip };
+  }
+
   async deleteTrip(id: string) {
     const s = read();
     s.trips = s.trips.filter((t) => t.id !== id);

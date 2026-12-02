@@ -620,3 +620,16 @@ compte.
   `autre_compte` ; `courses_supprimer_course` retire toutes les parties.
 
 Le contenu de la course reste montré sous la première partie seulement.
+
+### 21.1 Corriger une course déjà terminée
+
+Retour de Jules le même jour : sa course du 30/11, mise d'un bloc sur Pluxee,
+ne se corrigeait pas — et sa dépense dans Budget non plus. Dans l'historique,
+**« Modifier le total ou le paiement »** (`TripPaymentDialog`) : le total du
+ticket (`updateTripTotal`, au contrat et dans ses deux implémentations) et le
+même « Payé avec » que pour terminer une course (`PaymentFields`, partagé).
+Le total d'abord, puis Budget : les écritures de la course (`tripRefs`) sont
+retirées et refaites, rien n'est ajouté à côté. Si Budget échoue entre les
+deux, la course reste juste et « Ajouter au budget » la renvoie. Une course
+qui n'était pas dans Budget ne fait que changer de total. Pas de file hors
+ligne : on corrige à tête reposée.

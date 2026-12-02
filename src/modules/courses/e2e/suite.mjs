@@ -459,6 +459,26 @@ export async function run({ browser, check, BASE }) {
     await p.getByRole('tab', { name: /Courses/ }).click();
     await p.locator('.courses-trip-head', { hasText: 'Auchan' }).click();
     check('L’historique la dit dans le Budget', (await p.locator('.courses-trip-budget').count()) >= 1);
+    // Corriger après coup (2026-12-02) : le total, et le paiement sur deux comptes.
+    await p.getByRole('button', { name: 'Modifier le total ou le paiement' }).click();
+    const fixDialog = p.getByRole('dialog', { name: 'Modifier la course' });
+    await fixDialog.waitFor();
+    await fixDialog.locator('#courses-trip-total').fill('21');
+    await fixDialog.locator('.courses-pay-chip', { hasText: 'Pluxee' }).first().click();
+    await fixDialog.getByRole('button', { name: '＋ Payer une partie avec un autre compte' }).click();
+    await fixDialog.getByLabel('Montant payé avec l’autre compte (€)').fill('1,50');
+    await fixDialog.getByRole('button', { name: 'Enregistrer' }).click();
+    await fixDialog.waitFor({ state: 'detached' });
+    const refixed = await p.evaluate(() => JSON.parse(localStorage.getItem('palier.v1') || '{}'));
+    const fixedParts = (refixed.budgetEntries ?? []).map((e) => [e.accountId ?? null, e.amountCents]).sort((x, y) => x[1] - y[1]);
+    check(
+      'Corrigée après coup : Budget refait, 19,50 € sur Pluxee et 1,50 € sur le principal, sans doublon',
+      JSON.stringify(fixedParts) === JSON.stringify([['acc-pluxee', -1950], [null, -150]]),
+      JSON.stringify(fixedParts),
+    );
+    check('Le total de la course suit', (refixed.coursesTrips ?? []).some((t) => t.totalCents === 2100), JSON.stringify((refixed.coursesTrips ?? []).map((t) => t.totalCents)));
+    check('Le compte rendu dit la correction', (await text(p.locator('.courses-notice'))).includes('corrigée'), await text(p.locator('.courses-notice')));
+    if (!(await p.getByRole('button', { name: 'Supprimer cette course' }).isVisible())) await p.locator('.courses-trip-head', { hasText: 'Auchan' }).click();
     p.once('dialog', (d) => d.accept());
     await p.getByRole('button', { name: 'Supprimer cette course' }).click();
     await p.waitForFunction(() => (JSON.parse(localStorage.getItem('palier.v1') || '{}').budgetEntries ?? []).length === 0, null, { timeout: 5000 }).catch(() => {});

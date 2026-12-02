@@ -319,6 +319,12 @@ export class SupabaseCourses implements CoursesStore {
     return toTrip(row);
   }
 
+  async updateTripTotal(id: string, totalCents: number): Promise<Trip> {
+    const { data, error } = await this.client.from('courses_trips').update({ total_cents: totalCents }).eq('id', id).select('*').single();
+    check(error);
+    return toTrip(data as TripRow);
+  }
+
   async deleteTrip(id: string) {
     // `on delete cascade` emporte ce qui y a été acheté.
     check((await this.client.from('courses_trips').delete().eq('id', id)).error);

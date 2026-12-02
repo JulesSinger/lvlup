@@ -71,6 +71,11 @@ export interface CoursesStore {
    * règle l'article (`updateItem`) : toutes ses courses le suivent.
    */
   classifyTripItem(id: string, typology: Typology | null, foodKind: FoodKind | null): Promise<void>;
+  /**
+   * Corrige le total d'une course terminée (02/12/2026) — le ticket fait foi,
+   * même après coup. Rien d'autre ne change : ni la liste, ni la récurrence.
+   */
+  updateTripTotal(id: string, totalCents: number): Promise<Trip>;
   /** Supprime une course et ce qui y a été acheté ; la liste n'est pas touchée. */
   deleteTrip(id: string): Promise<void>;
 

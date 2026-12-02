@@ -438,7 +438,17 @@ export function CoursesScreen({ error, onError, onOpenSettings, onSwitchModule, 
         ) : view === 'stats' ? (
           <StatsView trips={trips} tripItems={tripItems} items={items} />
         ) : view === 'trips' ? (
-          <TripsView trips={trips} tripItems={tripItems} onDelete={deleteTrip} expenses={expenses} onError={onError} />
+          <TripsView
+            trips={trips}
+            tripItems={tripItems}
+            onDelete={deleteTrip}
+            onFixed={async (message) => {
+              await refresh();
+              setNotice(message);
+            }}
+            expenses={expenses}
+            onError={onError}
+          />
         ) : (
           <>
             <AddItemBar items={items} entries={entries} nextTrip={nextTrip} onAdd={addItem} />

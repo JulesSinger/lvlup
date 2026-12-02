@@ -106,6 +106,14 @@ describe('LocalCourses', () => {
     expect(await store.listTripItems()).toEqual([]);
   });
 
+  it('corrige le total d’une course terminée, sans rien toucher d’autre', async () => {
+    const trip = await store.closeTrip(plan());
+    const fixed = await store.updateTripTotal(trip.id, 2070);
+    expect(fixed).toEqual({ ...trip, totalCents: 2070 });
+    expect((await store.listTrips())[0].totalCents).toBe(2070);
+    await expect(store.updateTripTotal(trip.id, -1)).rejects.toThrow();
+  });
+
   it('la sauvegarde fait l’aller-retour sans rien perdre', async () => {
     const lait = await store.createItem({ name: 'Lait', recurrence: 3 });
     await store.createStore('Leclerc');
