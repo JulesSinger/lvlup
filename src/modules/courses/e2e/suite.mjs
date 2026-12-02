@@ -415,6 +415,59 @@ export async function run({ browser, check, BASE }) {
     await ctx.close();
   }
 
+  // --- Payée sur deux comptes : 19,70 € Pluxee, 1 € en banque (2026-12-02) ---
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const p = await ctx.newPage();
+    const errors = [];
+    p.on('pageerror', (e) => errors.push(e.message));
+    await openComete(p, BASE);
+    await p.evaluate(() => {
+      const snap = JSON.parse(localStorage.getItem('palier.v1') || '{}');
+      snap.budgetAccounts = [
+        { id: 'acc-pluxee', name: 'Pluxee', emoji: '🍽️', isDefault: false, balanceCents: null, balanceDay: null, balanceSetAt: null, position: 0 },
+      ];
+      localStorage.setItem('palier.v1', JSON.stringify(snap));
+    });
+    await openComete(p, BASE);
+    await addItem(p, 'Lardons');
+    await p.locator('.courses-line', { hasText: 'Lardons' }).getByRole('checkbox').click();
+    await p.getByRole('button', { name: 'Terminer la course' }).click();
+    await p.waitForSelector('.courses-pay-chip');
+    await p.locator('.courses-pay-chip', { hasText: 'Pluxee' }).click();
+    await p.getByLabel('Magasin').fill('Auchan');
+    await p.locator('#courses-close-total').fill('20,70');
+    await p.getByRole('button', { name: '＋ Payer une partie avec un autre compte' }).click();
+    const split = p.getByRole('group', { name: 'Une partie avec un autre compte' });
+    check('L’autre compte proposé est celui qui n’est pas choisi', (await split.locator('.courses-pay-chip.on').textContent())?.includes('Compte courant'));
+    await p.getByLabel('Montant payé avec l’autre compte (€)').fill('25');
+    await p.locator('.courses-close-dialog').getByRole('button', { name: 'Terminer la course' }).click();
+    check('Une partie plus grande que le total est refusée', (await text(p.locator('.courses-close-dialog .notice.error'))).includes('plus petite que le total'));
+    await p.getByLabel('Montant payé avec l’autre compte (€)').fill('1');
+    check('Le reste se calcule', (await text(split.locator('.field-hint'))).includes('19,70'), await text(split.locator('.field-hint')));
+    check('Fenêtre sans débordement sur téléphone (deux comptes)', await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    await p.locator('.courses-close-dialog').getByRole('button', { name: 'Terminer la course' }).click();
+    await p.waitForSelector('.courses-close-dialog', { state: 'detached' });
+    const spent = await p.evaluate(() => JSON.parse(localStorage.getItem('palier.v1') || '{}').budgetEntries ?? []);
+    const parts = spent.map((e) => [e.accountId ?? null, e.amountCents]).sort((x, y) => x[1] - y[1]);
+    check(
+      'Deux dépenses au budget : 19,70 € sur Pluxee, 1 € sur le compte principal',
+      spent.length === 2 && JSON.stringify(parts) === JSON.stringify([['acc-pluxee', -1970], [null, -100]]),
+      JSON.stringify(parts),
+    );
+    check('Le compte rendu dit les deux parties', (await text(p.locator('.courses-notice'))).includes('avec Pluxee'), await text(p.locator('.courses-notice')));
+    await p.getByRole('tab', { name: /Courses/ }).click();
+    await p.locator('.courses-trip-head', { hasText: 'Auchan' }).click();
+    check('L’historique la dit dans le Budget', (await p.locator('.courses-trip-budget').count()) >= 1);
+    p.once('dialog', (d) => d.accept());
+    await p.getByRole('button', { name: 'Supprimer cette course' }).click();
+    await p.waitForFunction(() => (JSON.parse(localStorage.getItem('palier.v1') || '{}').budgetEntries ?? []).length === 0, null, { timeout: 5000 }).catch(() => {});
+    const left = await p.evaluate(() => (JSON.parse(localStorage.getItem('palier.v1') || '{}').budgetEntries ?? []).length);
+    check('Supprimer la course retire ses deux dépenses', left === 0, String(left));
+    check('Aucune erreur JavaScript (deux comptes)', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
   // --- Sans réseau, au fond du magasin (2026-11-09) ----------------------------
   // En mode local, rien ne passe par le réseau ; couper la connexion du navigateur
   // fait tout de même passer chaque écriture par la file (navigator.onLine), qui

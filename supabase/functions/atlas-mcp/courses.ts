@@ -65,6 +65,9 @@ export const CENTS_MAX = 10_000_000;
 /** La catégorie demandée au budget, et la référence d'une course (`budgetLink.ts` du module). */
 export const BUDGET_CATEGORY = 'Courses';
 export const tripRef = (number: number) => `comete:course:${number}`;
+/** Les références de toutes les parties d'un paiement (02/12/2026) : « :2 », « :3 »… (`tripRefs` du module). */
+export const MAX_PAYMENTS = 4;
+export const tripRefs = (number: number) => Array.from({ length: MAX_PAYMENTS }, (_, i) => (i === 0 ? tripRef(number) : `${tripRef(number)}:${i + 1}`));
 
 export function normalize(text: string): string {
   return text
@@ -554,7 +557,9 @@ export const coursesTools: Tool<CoursesContext>[] = [
         },
         note: { type: 'string', maxLength: NOTE_MAX },
         budget: { type: 'boolean', description: 'Créer la dépense dans Budget (oui par défaut).' },
-        compte: { type: 'string', description: 'Le compte du budget qui a payé, si ce n’est pas le principal : « Pluxee » pour la carte titres-restaurant (budget_comptes).' },
+        compte: { type: 'string', description: 'Le compte du budget qui a payé, si ce n’est pas le principal : « Pluxee » pour la carte titres-restaurant (budget_comptes). Payé en deux fois : celui qui a payé le reste.' },
+        autre_montant: { type: 'number', description: 'Payé en deux fois (Pluxee ne couvre pas tout le ticket) : ce qui a été payé avec l’autre compte, en euros, moins que le total. « compte » prend le reste.' },
+        autre_compte: { type: 'string', description: 'Le compte de « autre_montant » ; absent : le principal.' },
       },
       required: ['store', 'day', 'total', 'items'],
     },
@@ -587,8 +592,18 @@ export const coursesTools: Tool<CoursesContext>[] = [
       if (args.budget !== false) {
         try {
           const accountName = typeof args.compte === 'string' && args.compte.trim() ? args.compte.trim() : undefined;
-          await data.recordExpense({ ...expenseForTrip(trip), ...(accountName ? { accountName } : {}) });
-          budget = accountName ? `créée dans Budget (compte demandé : ${accountName})` : 'créée dans Budget';
+          const otherName = typeof args.autre_compte === 'string' && args.autre_compte.trim() ? args.autre_compte.trim() : undefined;
+          const otherCents = args.autre_montant === undefined || args.autre_montant === null ? null : euros(args.autre_montant, 'L’autre montant');
+          if (otherCents !== null && otherCents > 0 && otherCents < trip.total_cents) {
+            const base = expenseForTrip(trip);
+            await data.recordExpense({ ...base, amountCents: trip.total_cents - otherCents, note: `${base.note} — partie 1 sur 2`, ...(accountName ? { accountName } : {}) });
+            await data.recordExpense({ ...base, ref: `${base.ref}:2`, amountCents: otherCents, note: `${base.note} — partie 2 sur 2`, ...(otherName ? { accountName: otherName } : {}) });
+            budget = `créée dans Budget en deux parties : ${euro(trip.total_cents - otherCents)} € (${accountName ?? 'principal'}) et ${euro(otherCents)} € (${otherName ?? 'principal'})`;
+          } else {
+            if (otherCents !== null && otherCents >= trip.total_cents) throw new Refused('L’autre montant doit être plus petit que le total.');
+            await data.recordExpense({ ...expenseForTrip(trip), ...(accountName ? { accountName } : {}) });
+            budget = accountName ? `créée dans Budget (compte demandé : ${accountName})` : 'créée dans Budget';
+          }
         } catch (err) {
           budget = `pas créée (${err instanceof Error ? err.message : 'erreur'}) : « Ajouter au budget » dans l’historique de Courses`;
         }
@@ -999,7 +1014,7 @@ export const coursesTools: Tool<CoursesContext>[] = [
       const trip = (await data.listTrips()).find((t) => t.id === tripId);
       if (!trip) throw new Refused('Aucune course avec cet identifiant : relis l’historique.');
       // La dépense d'abord : jamais de dépense orpheline d'une course disparue.
-      await data.removeExpense(tripRef(trip.number));
+      for (const ref of tripRefs(trip.number)) await data.removeExpense(ref);
       await data.deleteTrip(trip.id);
       return { text: `Course n° ${trip.number} (${trip.store_name}, ${trip.day}) supprimée, avec sa dépense.` };
     },

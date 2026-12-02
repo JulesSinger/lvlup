@@ -1,6 +1,6 @@
 import { createFlusher, createOutbox, isNetworkError, type FlushResult, type Outbox } from '../../../core/data/outbox';
 import type { ExpenseService } from '../../../core/lib/services';
-import { expenseForTrip } from '../lib/budgetLink';
+import { expensesForTrip, paymentsOf } from '../lib/budgetLink';
 import { nextTripNumber } from '../lib/trip';
 import type { Trip } from '../lib/types';
 import { alreadyClosed, COURSES_OUTBOX_KEY, stamp, withOp, type CourseChange, type CourseOp } from './courseOutbox';
@@ -122,7 +122,7 @@ export function createCourseWriter(store: CoursesStore, box: Outbox<CourseOp>, s
     // La dépense après la course ; un échec ici n'annule rien (« Ajouter au budget » dans l'historique).
     if (withBudget && op.budget && expenses) {
       try {
-        await expenses.record({ ...expenseForTrip(trip), ...(op.budget.accountId ? { accountId: op.budget.accountId } : {}) });
+        for (const request of expensesForTrip(trip, paymentsOf(op.budget))) await expenses.record(request);
       } catch {
         // rattrapable depuis l'historique
       }

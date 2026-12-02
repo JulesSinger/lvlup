@@ -593,3 +593,30 @@ sauvegarde d'avant se restaure sans eux, et une base sans la migration garde une
 
 **À faire par Jules** : appliquer la migration **avant de fusionner** (sans elle, créer un modèle
 échoue ; la liste, elle, marche), puis redéployer `atlas-mcp`.
+
+## 21. Une course payée sur deux comptes (02/12/2026)
+
+Retour de Jules après une course à Auchan : 20,70 €, dont 19,70 € avec la
+carte Pluxee et 1 € avec la carte bancaire — la carte de titres-restaurant
+ne couvre pas tout le ticket. « Terminer la course » ne proposait qu'un
+compte.
+
+- Sous « Payé avec », **« ＋ Payer une partie avec un autre compte »** : on
+  choisit l'autre compte et ce qu'on y a payé ; **le compte de « Payé avec »
+  prend le reste**, calculé et affiché (« Le reste, 19,70 €, avec Pluxee »).
+  C'est ce qu'on lit au ticket, et la somme ne peut ni dépasser ni manquer
+  d'un centime. Une partie égale ou plus grande que le total est refusée.
+- Budget reçoit **une écriture par compte**. La première garde la référence
+  d'avant (`comete:course:<n>`) : « Dans le Budget » et le contenu de la
+  course dans Budget la trouvent toujours ; la seconde prend `:2`
+  (`tripRefs`, `expensesForTrip` dans `lib/budgetLink.ts`, purs et testés).
+  Le rapprochement du relevé (`budget/lib/moduleMatch.ts`) reconnaît aussi
+  `…:2` : le 1 € venu de la banque ne sera pas compté deux fois.
+- Supprimer la course retire toutes ses parties.
+- La file hors ligne garde la demande telle quelle (`TripBudget`) ; une course
+  mise en file avant ce changement n'a que `accountId`, elle se lit toujours.
+  Aucune migration.
+- Le connecteur : `courses_enregistrer_ticket` prend `autre_montant` et
+  `autre_compte` ; `courses_supprimer_course` retire toutes les parties.
+
+Le contenu de la course reste montré sous la première partie seulement.
