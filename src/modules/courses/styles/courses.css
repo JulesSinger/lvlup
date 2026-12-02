@@ -765,6 +765,37 @@
   font-weight: 600;
 }
 
+/* Une partie avec un autre compte (02/12/2026) : Pluxee ne couvre pas tout le ticket. */
+.courses-split-toggle {
+  align-self: flex-start;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.courses-split {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-2);
+}
+
+.courses-split-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
 /* Hors ligne (09/11/2026) : la liste vient du téléphone, ce qu'on fait attend le réseau. */
 .courses-offline {
   background: color-mix(in srgb, var(--orange) 12%, var(--surface));

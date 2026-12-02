@@ -21,7 +21,7 @@ import { linesFromList, linesOf, templatePlan } from './lib/templates';
 import { groupByAisle, guessAisle } from './lib/aisles';
 import { formatEuros } from './lib/money';
 import { estimateList, lastPrice } from './lib/prices';
-import { expenseForTrip, tripRef } from './lib/budgetLink';
+import { expensesForTrip, paymentsOf, tripRefs, type TripBudget } from './lib/budgetLink';
 import { buildClosePlan, nextTripNumber, suggestedTotal } from './lib/trip';
 import {
   AISLE_LABELS,
@@ -240,7 +240,11 @@ export function CoursesScreen({ error, onError, onOpenSettings, onSwitchModule, 
       note: form.note,
     });
     const sendToBudget = form.sendToBudget && expenses !== undefined;
-    const result = await write({ kind: 'closeTrip', plan, budget: sendToBudget ? (form.accountId ? { accountId: form.accountId } : {}) : null });
+    const budgetAsk: TripBudget = {
+      ...(form.accountId ? { accountId: form.accountId } : {}),
+      ...(form.payments && form.payments.length > 1 ? { payments: form.payments } : {}),
+    };
+    const result = await write({ kind: 'closeTrip', plan, budget: sendToBudget ? budgetAsk : null });
     setClosing(false);
     const back = plan.addItemIds.length;
     if (result.status === 'queued' || !result.trip) {
@@ -257,9 +261,16 @@ export function CoursesScreen({ error, onError, onOpenSettings, onSwitchModule, 
       // rattrape depuis l'historique (« Ajouter au budget »), sans rien
       // ressaisir — la référence rend l'envoi rejouable sans doublon.
       try {
-        await expenses.record({ ...expenseForTrip(trip), ...(form.accountId ? { accountId: form.accountId } : {}) });
+        const requests = expensesForTrip(trip, paymentsOf(budgetAsk));
+        for (const request of requests) await expenses.record(request);
+        const nameOf = (id?: string) => (budgetAccounts.find((a) => a.id === id) ?? budgetAccounts.find((a) => a.isDefault))?.name ?? 'compte principal';
         const paidWith = budgetAccounts.find((a) => a.id === form.accountId && !a.isDefault);
-        budget = paidWith ? ` Ajoutée au budget, payée avec ${paidWith.name}.` : ' Ajoutée au budget.';
+        budget =
+          requests.length > 1
+            ? ` Ajoutée au budget : ${requests.map((r) => `${formatEuros(r.amountCents)} avec ${nameOf(r.accountId)}`).join(', ')}.`
+            : paidWith
+              ? ` Ajoutée au budget, payée avec ${paidWith.name}.`
+              : ' Ajoutée au budget.';
       } catch (err) {
         budget = ` Pas encore dans le budget (${err instanceof Error ? err.message : 'erreur'}) : réessaie depuis l’onglet Courses.`;
       }
@@ -277,7 +288,7 @@ export function CoursesScreen({ error, onError, onOpenSettings, onSwitchModule, 
       // La dépense du budget d'abord : si elle échoue, la course reste là
       // et l'on peut réessayer ; dans l'autre ordre, la dépense resterait
       // orpheline, sans course pour la retirer.
-      await expenses?.remove(tripRef(trip));
+      if (expenses) for (const ref of tripRefs(trip)) await expenses.remove(ref);
       await coursesStore.deleteTrip(trip.id);
       await refresh();
     } catch (err) {

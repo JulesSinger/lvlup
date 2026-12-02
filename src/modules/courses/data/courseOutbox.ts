@@ -1,4 +1,5 @@
 import { newOpId, type QueuedOp } from '../../../core/data/outbox';
+import type { TripBudget } from '../lib/budgetLink';
 import type { ClosePlan, Item, ItemInput, ListEntry, ListEntryPatch, Store, Trip, TripItem } from '../lib/types';
 
 /**
@@ -29,7 +30,7 @@ export type CourseOp = QueuedOp &
     | { kind: 'removeEntry'; entryId: string }
     | { kind: 'createStore'; storeId: string; name: string }
     /** `budget` : la dépense à créer dans Budget une fois la course partie (`null` : pas de dépense). */
-    | { kind: 'closeTrip'; plan: ClosePlan; budget: { accountId?: string } | null }
+    | { kind: 'closeTrip'; plan: ClosePlan; budget: TripBudget | null }
   );
 
 /** Ce qu'on fabrique pour la file : une opération sans son identifiant ni son heure. */

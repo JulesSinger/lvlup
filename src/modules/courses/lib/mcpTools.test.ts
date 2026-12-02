@@ -4,7 +4,7 @@ import { coursesTools, ticketPlan, type CoursesData, type EntryRow, type ItemRow
 import { mergeQuantity } from './listMerge';
 import { templatePlan } from './templates';
 import { AISLE_KEYWORDS, guessAisle } from './aisles';
-import { BUDGET_CATEGORY, expenseForTrip, tripRef } from './budgetLink';
+import { BUDGET_CATEGORY, expenseForTrip, tripRef, tripRefs } from './budgetLink';
 import { findItemLoosely } from './catalog';
 import { buildClosePlan, isDue } from './trip';
 import { FOOD_KINDS, TYPOLOGIES } from './typology';
@@ -27,6 +27,7 @@ describe('les règles de Courses recopiées dans le connecteur', () => {
     expect(server.BUDGET_CATEGORY).toBe(BUDGET_CATEGORY);
     const trip = { number: 12, day: '2026-10-11', storeName: 'Lidl', totalCents: 5420 };
     expect(server.tripRef(12)).toBe(tripRef(trip));
+    expect(server.tripRefs(12)).toEqual(tripRefs(trip));
     const fromServer = server.expenseForTrip({ number: 12, day: '2026-10-11', store_name: 'Lidl', total_cents: 5420 });
     expect(fromServer).toEqual({ ...expenseForTrip(trip), note: expenseForTrip(trip).note ?? '' });
   });
