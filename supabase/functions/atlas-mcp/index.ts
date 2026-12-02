@@ -41,7 +41,7 @@ import { budgetTools, type AccountRow as BudgetAccountRow, type BudgetData, type
 import { bilanTools, type BilanData } from './bilan.ts';
 import { recettesTools, type CookedRow, type PlanRow, type RecettesData, type RecipeRow, type TemplateRow } from './recettes.ts';
 
-const VERSION = '2026-12-02.1';
+const VERSION = '2026-12-02.2';
 /** Le fuseau de Jules : « aujourd'hui » et la semaine en cours se comptent ici. */
 const TIME_ZONE = 'Europe/Paris';
 /** Une requête plus grosse est refusée avant d'être lue (une recette tient en quelques Ko). */

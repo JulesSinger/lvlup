@@ -65,5 +65,5 @@ jobs:
             flag="--no-verify-jwt"
             [ "$fn" = "account-delete" ] && flag=""
             echo "→ $fn $flag"
-            supabase functions deploy "$fn" --project-ref "$PROJECT_REF" $flag
+            supabase functions deploy "$fn" --remote="$PROJECT_REF" --yes $flag
           done
